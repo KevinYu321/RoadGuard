@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n>RoadGuard｜使用者模式</title>
+  <base href="/my-electron-app/">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="roadguard-user.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/video-source.js" defer></script>
+  <script src="/warning-rules.js" defer></script>
+  <script src="roadguard-user.js" defer></script>
+  <style>
+    [hidden] { display: none !important; }
+    .video-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 0; }
+    .video-wrap img, .video-wrap video { width: 100%; height: 100%; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <header>
+    <span data-i18n>🛵 RoadGuard｜使用者模式</span>
+    <div class="header-tools">
+      <span id="status" class="status" data-i18n>待機中</span>
+      <select id="interfaceLanguage" aria-label="介面語言" data-i18n-attribute="aria-label">
+        <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+        <option value="en" lang="en">English</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <section class="video-panel">
+      <div class="video-tools">
+        <button id="chooseVideo" type="button" data-i18n>選擇影片</button>
+        <input id="videoInput" type="file" accept="video/*" hidden>
+        <a id="switchMode" class="mode-link" href="/" data-i18n>切換至 Debug mode</a>
+      </div>
+      <div class="video-wrap">
+        <video id="player" controls controlslist="noplaybackrate" preload="metadata" playsinline></video>
+        <canvas id="overlay"></canvas>
+        <div id="placeholder" class="placeholder" data-i18n>尚無影像來源</div>
+      </div>
+      <div class="video-tools"><span id="uploadStatus" role="status"></span></div>
+    </section>
+
+    <aside class="alert-panel">
+    <div class="speed-panel">
+      <span data-i18n>預估車速</span>
+      <strong id="speedValue" data-i18n>暫不輸出</strong>
+      <small id="speedHint"></small>
+    </div>
+    <h2 data-i18n>警告區域</h2>
+    <div id="alertBanner" class="banner safe" role="status">
+      <img id="alertIcon" src="icons/safe.svg" alt="">
+      <span id="alertText" data-i18n>等待偵測資料</span>
+      <small id="redHint"></small>
+    </div>
+    <div id="laneBanner" class="lane-banner checking" role="status">
+      <span class="lane-title" data-i18n>車道狀態</span>
+      <span id="laneText" data-i18n>等待車道分析</span>
+    </div>
+    <div id="followingBanner" class="lane-banner safe" role="status">
+      <span class="lane-title" data-i18n>跟車距離</span>
+      <span id="followingText" data-i18n>等待距離分析</span>
+    </div>
+    <ul id="alertList" class="alert-list"></ul>
+  </aside>
+  </main>
+</body>
+</html>

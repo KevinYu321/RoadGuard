@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n>RoadGuard｜行車風險模擬器</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>RoadGuard｜Debug mode</h1>
+    <div class="header-tools">
+      <div class="status-pill" id="systemStatus" role="status" data-i18n>等待選擇影片</div>
+      <select id="interfaceLanguage" aria-label="介面語言" data-i18n-attribute="aria-label">
+        <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+        <option value="en" lang="en">English</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <section class="viewer-card">
+      <div class="toolbar">
+        <button id="chooseVideo" type="button" data-i18n>選擇影片</button>
+        <input id="videoInput" type="file" accept="video/*" hidden>
+        <button id="playPause" type="button" disabled data-i18n>播放</button>
+        <a id="userModeLink" class="button secondary" href="/user/" data-i18n>切換至使用者模式</a>
+        <button id="openCalibration" class="secondary" type="button" aria-expanded="false" aria-controls="calibrationPanel" data-i18n>開啟校正精靈</button>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap">
+        <video id="video" muted playsinline></video>
+        <canvas id="canvas"></canvas>
+        <div id="emptyState" data-i18n>選擇影片開始模擬</div>
+        <div id="alertBanner" aria-live="assertive"></div>
+      </div>
+      <div class="timeline"><span id="timeLabel">00:00.0 / 00:00.0</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="影片時間軸" data-i18n-attribute="aria-label" disabled><span id="sourceLabel" data-i18n>未載入</span></div>
+    </section>
+
+    <aside>
+      <section class="panel"><h2 data-i18n>即時判定</h2>
+        <div class="metric"><span data-i18n>號誌狀態</span><strong id="lightState" class="unknown" data-i18n>尚未偵測</strong></div>
+        <div class="metric"><span data-i18n>紅燈信心</span><strong id="redConfidence">—</strong></div>
+        <div class="metric"><span data-i18n>接近程度</span><strong id="approach">—</strong></div>
+        <div class="metric"><span data-i18n>風險等級</span><strong id="riskState" class="safe" data-i18n>待分析</strong></div>
+        <div class="metric"><span data-i18n>車道狀態</span><strong id="laneState" class="unknown" data-i18n>尚未偵測</strong></div>
+        <div class="metric"><span data-i18n>車道偏移</span><strong id="laneOffset">—</strong></div>
+        <div class="metric"><span data-i18n>前車距離</span><strong id="frontDistance" data-i18n>需校正</strong></div>
+        <div class="metric"><span data-i18n>停止線距離</span><strong id="stopDistance" data-i18n>需校正</strong></div>
+        <div class="metric"><span data-i18n>測距可信度</span><strong id="rangeConfidence">—</strong></div>
+        <div class="metric"><span data-i18n>自車速度</span><strong id="selfSpeed" data-i18n>需校正</strong></div>
+        <div class="metric"><span data-i18n>速度可信度</span><strong id="speedConfidence">—</strong></div>
+      </section>
+      <section class="panel"><h2 data-i18n>效能</h2>
+        <div class="metric"><span data-i18n>分析 FPS</span><strong id="fps">0</strong></div>
+        <div class="metric"><span data-i18n>單幀耗時</span><strong id="latency">0 ms</strong></div>
+      </section>
+      <section class="panel calibration" id="calibrationPanel" hidden>
+        <h2 data-i18n>道路幾何校正</h2>
+        <label><span data-i18n>鏡頭離地高度 </span><span><input id="cameraHeight" type="number" min="0.2" max="4" step="0.01" placeholder="例如 1.35" data-i18n-attribute="placeholder"> m</span></label>
+        <label><span data-i18n>已知線段長度 </span><span><input id="knownLength" type="number" min="0.1" max="100" step="0.1" placeholder="例如 3.5" data-i18n-attribute="placeholder"> m</span></label>
+        <label><span data-i18n>地面座標 X / Y </span><span><input id="groundX" type="number" step="0.01" placeholder="X m"> <input id="groundY" type="number" step="0.01" placeholder="Y m"></span></label>
+        <div class="calibration-actions">
+          <button id="calibrateScale" class="secondary" data-i18n>標示已知線段</button>
+          <button id="calibrateLane" class="secondary" data-i18n>選填：手動車道 4 點</button>
+          <button id="useDetectedLane" class="secondary" data-i18n>採用模型車道建議</button>
+          <button id="calibrateGround" class="secondary" data-i18n>新增地面對應點</button>
+        </div>
+        <p id="calibrationStatus" class="hint" data-i18n>為精確測距，請新增至少四個已知 image↔ground 公尺對應點。</p>
+        <p id="calibrationSummary" class="hint calibration-summary" data-i18n>尚未儲存校正。</p>
+        <div class="calibration-actions"><button id="saveCalibration" data-i18n>儲存校正</button><button id="clearCalibration" class="secondary" data-i18n>清除校正</button></div>
+      </section>
+      <section class="panel events"><h2 data-i18n>事件紀錄</h2><ol id="events"><li class="muted" data-i18n>尚無事件</li></ol></section>
+    </aside>
+  </main>
+  <canvas id="workCanvas" hidden></canvas>
+  <script src="i18n.js"></script>
+  <script src="video-source.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

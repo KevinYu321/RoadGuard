@@ -1,0 +1,14 @@
+name: roadguard
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pytorch
+  - torchvision
+  - pytorch-cuda=12.4
+  - pip
+  - pip:
+      - flask>=3.0,<4
+      - ultralytics>=8.3,<9

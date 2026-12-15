@@ -1,0 +1,19 @@
+{
+  "name": "roadguard-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RoadGuard Electron desktop shell",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "debug": "electron . --mode=debug",
+    "user": "electron . --mode=user"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0"
+  },
+  "allowScripts": {
+    "electron@45.6.0": true
+  }
+}

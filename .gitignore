@@ -1,0 +1,39 @@
+# Dashcam footage and extracted frames
+/dashvideo_frames/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+
+# Downloaded model weights and inference engines
+*.pt
+*.pth
+*.onnx
+*.engine
+
+# Local tests and evaluation output
+/test_*.py
+/test_*.js
+/tests/
+/traffic_evaluation.json
+/traffic_evaluation.csv
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Python and Electron dependencies, caches, and build output
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+dist/
+build/
+*.log
+
+# Local configuration
+.env
+.env.*
+!.env.example
+Thumbs.db
+.DS_Store
