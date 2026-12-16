@@ -54,10 +54,12 @@
     let previousSource = null;
     let redBox = null;
     let speedSamples = [];
+    let lastFollowingSpeed = null;
 
     function reset() {
       suspend();
       previousTime = previousSource = null;
+      lastFollowingSpeed = null;
     }
 
     function update({ time, sourceName, signal, speed, geometry, stopLine }) {
@@ -70,6 +72,9 @@
       previousTime = time;
 
       const hasSpeed = fresh(speed, time, SPEED_MAX_AGE) && Number.isFinite(speed.kmh) && speed.kmh >= 0;
+      if (hasSpeed && (!lastFollowingSpeed || speed.time >= lastFollowingSpeed.time)) {
+        lastFollowingSpeed = speed;
+      }
       const metresPerSecond = hasSpeed ? speed.kmh / 3.6 : null;
       const hasRange = fresh(geometry, time, RANGE_MAX_AGE);
       const hasRedSpeed = hasSpeed && fresh(speed, time, RED_SPEED_MAX_AGE);
@@ -114,9 +119,10 @@
         && stopDistanceM <= stoppingDistance && stopDistanceM / redSpeedMps <= 2.5);
       const approach = !red && signalState === 'red' && redSpeedKmh >= RED_ADVISORY_KMH && !deceleration;
 
-      const followTooClose = hasSpeed && speed.kmh >= 20 && hasRange
+      const followingSpeedKmh = lastFollowingSpeed?.kmh ?? 0;
+      const followTooClose = followingSpeedKmh >= 20 && hasRange
         && trustedRange(geometry.frontDistanceM, geometry.frontConfidence)
-        && geometry.frontDistanceM < 2 * metresPerSecond;
+        && geometry.frontDistanceM < 2 * followingSpeedKmh / 3.6;
       followSpan = confirmedSpan(followSpan, followTooClose, geometry?.time, RANGE_MAX_AGE);
       const following = Boolean(followSpan && followSpan.last - followSpan.start >= 0.4 - EPSILON);
       return { red, approach, following, stopDistanceM, signalState };
