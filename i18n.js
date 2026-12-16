@@ -110,7 +110,7 @@ const RoadGuardLanguage = (() => {
     '等待距離分析': 'Waiting for distance estimate',
     '即將闖紅燈，請減速並在停止線前停車': 'Red-light violation risk. Slow down and stop before the line.',
     '目前無紅燈警示': 'No red-light warning',
-    '跟車太近，請拉開與前車的距離': 'Following too closely. Increase your distance.',
+    '前方紅燈，請提早減速': 'Red light ahead. Slow down early.',
     '未保持安全距離，請拉開與前車的距離': 'Following too closely. Increase your distance.',
     '需先完成道路校正': 'Road calibration required',
     '目前無跟車警示': 'No following-distance warning',

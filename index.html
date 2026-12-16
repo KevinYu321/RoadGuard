@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n>RoadGuard｜行車風險模擬器</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header>
@@ -24,7 +24,7 @@
         <button id="chooseVideo" type="button" data-i18n>選擇影片</button>
         <input id="videoInput" type="file" accept="video/*" hidden>
         <button id="playPause" type="button" disabled data-i18n>播放</button>
-        <a id="userModeLink" class="button secondary" href="/user/" data-i18n>切換至使用者模式</a>
+        <a id="userModeLink" class="button secondary" href="/" data-i18n>切換至使用者模式</a>
         <button id="openCalibration" class="secondary" type="button" aria-expanded="false" aria-controls="calibrationPanel" data-i18n>開啟校正精靈</button>
       </div>
       <div class="canvas-wrap" id="canvasWrap">
@@ -73,8 +73,8 @@
     </aside>
   </main>
   <canvas id="workCanvas" hidden></canvas>
-  <script src="i18n.js"></script>
-  <script src="video-source.js"></script>
-  <script src="app.js"></script>
+  <script src="/i18n.js"></script>
+  <script src="/video-source.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

@@ -5,14 +5,13 @@ const http = require('node:http');
 const path = require('node:path');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const BUILD_ID = 'traffic-pipeline-2026-12-14';
+const BUILD_ID = 'traffic-pipeline-2026-12-15-driver';
 const SERVER_URL = process.env.ROADGUARD_SERVER_URL || 'http://127.0.0.1:8000';
 const EXTERNAL_SERVER_URL = process.env.ROADGUARD_SERVER_URL;
 const PYTHON = process.env.ROADGUARD_PYTHON || 'python';
 let serverProcess = null;
 let quitting = false;
 const requestedMode = process.argv.find((arg) => arg.startsWith('--mode='))?.split('=')[1];
-const MODE = requestedMode === 'user' ? 'user' : 'debug';
 
 function healthCheck() {
   return new Promise((resolve) => {
@@ -116,7 +115,7 @@ function createWindow() {
       sandbox: true,
     },
   });
-  window.loadURL(MODE === 'user' ? `${SERVER_URL}/user/` : SERVER_URL);
+  window.loadURL(requestedMode === 'debug' ? `${SERVER_URL}/debug/` : SERVER_URL);
 }
 
 app.whenReady().then(async () => {

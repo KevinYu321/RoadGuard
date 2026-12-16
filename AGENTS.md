@@ -89,9 +89,9 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 - 速度候選合併 Shi–Tomasi 和 ORB 特徵，優先取道路遮罩中較近的紋理。雙向 LK 後，使用地面投影與位移共識篩選。影像 RANSAC 僅列為診斷；Debug mode 綠色是採用點、橘色是排除點。俯視路面紋理比對保留為估速備援。
 
 - 速度不得以絕對 ground Y 例如 2–20m 或 1.5–35m 篩選，因為地面座標原點平移應不影響前後位置差與 km/h；近距優先必須以道路 ROI 的相對影像 Y 實作。回歸測試涵蓋 ground Y 整體 +100/+250m 時 raw speed 不變，以及 0.1 秒內 1/2/4/6 像素已知位移的線性 km/h 比例。
-- API 同時回傳 raw_speed_kmh 與平滑 speed_kmh；前端主數字顯示 EMA 平滑值，診斷列必須顯示原始速度，以分辨校正倍率問題和短暫平滑延遲。
+- API 同時回傳 raw_speed_kmh 與平滑 speed_kmh。前端顯示 EMA 平滑值，Debug mode 的速度可信度只顯示百分比。無有效估速時保留原讀值最多 2 秒影片時間，再顯示暫不輸出。
 
-- 速度穩定性：LK 必須做 forward-backward round-trip 檢查（目前 <=1.2 px）；單次 raw speed 不可直接主導 UI，維護最近 0.8 秒影片時間的 raw speed 中位數 consensus，再做 EMA。API 回傳 raw_speed_kmh、consensus_speed_kmh 與 speed_kmh；前端分別標為單幀、共識與主數字。這是為了抑制畫面上偶發錯配/鏡頭姿態變動造成的 70 km/h 尖峰，不是比例尺度修正。
+- 速度穩定性：LK 必須做 forward-backward round-trip 檢查（目前 <=1.2 px）。估速維護最近 0.8 秒影片時間的 raw speed 中位數 consensus，再做 EMA，抑制偶發錯配或鏡頭姿態變動造成的尖峰。API 回傳 raw_speed_kmh、consensus_speed_kmh 與 speed_kmh。
 
 - 前端速度請求最少間隔 90 ms，且傳 incremental=true。每個短步做雙向 LK，保留同一批點，累積至少 0.275 秒影片時間才用首尾位置估速。最小有效移動門檻套在完整基線。未傳 incremental 的 API 呼叫維持雙影格模式。號誌與車道 API 各自取樣。
 

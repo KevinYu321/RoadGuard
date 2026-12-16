@@ -4,6 +4,7 @@ const { setText: setUiText, translate: tr } = RoadGuardLanguage;
 const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d', {willReadFrequently:true});
 const work = $('workCanvas'), wctx = work.getContext('2d', {willReadFrequently:true});
 const transfer = document.createElement('canvas'), tctx = transfer.getContext('2d');
+const sceneFrame = document.createElement('canvas'), sceneCtx = sceneFrame.getContext('2d');
 const speedFrame = document.createElement('canvas'), speedCtx = speedFrame.getContext('2d', {willReadFrequently:true});
 const laneFrame = document.createElement('canvas'), laneCtx = laneFrame.getContext('2d');
 const newSpeedSession=()=>globalThis.crypto?.randomUUID?.()||`speed-${Date.now()}-${Math.random()}`;
@@ -33,11 +34,15 @@ const hasSource=()=>Boolean(activeSource && video.readyState >= HTMLMediaElement
 // only briefly after acceptance.
 const MAX_RESULT_VIDEO_AGE=.50;
 const OVERLAY_HOLD_MS=300;
-const overlayFresh=()=>performance.now()<=state.overlayVisibleUntil;
+const SPEED_HOLD_SECONDS=2;
+const overlayFresh=()=>!video.paused&&!video.seeking&&performance.now()<=state.overlayVisibleUntil
+  && Math.abs(time()-state.overlayTimestamp)<=MAX_RESULT_VIDEO_AGE;
 
 function draw(){
   const s=source(),sw=video.videoWidth,sh=video.videoHeight;
-  if(!sw||video.readyState<HTMLMediaElement.HAVE_CURRENT_DATA)return; canvas.width=sw;canvas.height=sh;ctx.drawImage(s,0,0,sw,sh);
+  if(!sw||video.readyState<HTMLMediaElement.HAVE_CURRENT_DATA)return;
+  canvas.width=sw;canvas.height=sh;
+  ctx.drawImage(overlayFresh()?sceneFrame:s,0,0,sw,sh);
   ctx.lineWidth=Math.max(2,sw/500);ctx.font=`${Math.max(14,sw/70)}px system-ui`;
   if(overlayFresh())for(const b of state.traffic){ctx.strokeStyle='#3ba7ff';ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#3ba7ff';ctx.fillText(tr(`號誌 ${(b.confidence*100).toFixed(0)}%`),b.x,b.y-7)}
   if(overlayFresh()&&state.selectedTraffic){const b=state.selectedTraffic;ctx.save();ctx.strokeStyle=b.predicted?'#ffc857':'#ff5964';ctx.lineWidth=Math.max(3,sw/320);if(b.predicted)ctx.setLineDash([8,5]);ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(b.predicted?'tracked signal':'ego signal',b.x,b.y+b.h+Math.max(16,sw/90));ctx.restore()}
@@ -193,21 +198,28 @@ async function requestDetection(){
       if(seq!==state.detectorSeq)return;
       if(!res.ok)throw Error(data.error||'偵測失敗');
       if(Math.abs(time()-capturedAt)>MAX_RESULT_VIDEO_AGE)return;
+      sceneFrame.width=width;sceneFrame.height=height;sceneCtx.drawImage(transfer,0,0);
       const sx=canvas.width/(data.frame_width||width),sy=canvas.height/(data.frame_height||height);
       const scale=items=>(items||[]).map(item=>({...item,x:item.x*sx,y:item.y*sy,w:item.w*sx,h:item.h*sy}));
       state.traffic=scale(data.detections);state.vehicles=scale(data.vehicles);
       const stop=data.stop_line;
       state.stopLine=stop?.valid?{...stop,endpoints:stop.endpoints.map(([x,y])=>[x*sx,y*sy])}:stop;
       state.selectedTraffic=updateEgoTraffic(state.traffic,capturedAt);
+      const color=state.selectedTraffic?.predicted?null:state.selectedTraffic?.color;
+      if(color?.state==='green'||color?.state==='amber') state.redHistory=[];
+      else if(color?.state==='red'){
+        state.redHistory.push(color.red);
+        if(state.redHistory.length>6)state.redHistory.shift();
+      }
       state.overlayTimestamp=capturedAt;state.overlayVisibleUntil=performance.now()+OVERLAY_HOLD_MS;
       state.inference=data.inference_ms||0;
       await requestGeometry(state.vehicles);
     }catch(err){
       if(seq!==state.detectorSeq)return;
       setUiText($('systemStatus'), `模型不可用：${err.message}`);
-      state.traffic=[];state.selectedTraffic=null;state.vehicles=[];state.stopLine=null;
+      state.overlayVisibleUntil=0;state.traffic=[];state.selectedTraffic=null;state.vehicles=[];state.stopLine=null;
     }finally{state.detectorBusy=false;}
-  },'image/jpeg',.76);
+  },'image/jpeg',.90);
 }
 async function requestLane(){
   if(!hasSource()||!canvas.width||state.laneBusy)return;const now=performance.now();if(now-state.laneAt<120)return;state.laneAt=now;state.laneBusy=true;const seq=++state.laneSeq;
@@ -244,13 +256,15 @@ function clearRangeMetrics(){setUiText($('frontDistance'), '—');setUiText($('s
 let speedSeekRevision = 0;
 video.addEventListener('seeking', () => {
   state.detectorSeq++;
+  state.overlayVisibleUntil=0;
+  state.redHistory=[];
+  state.trafficTrack=null;
   state.stopLine=null;
   updateStopDistance();
   speedSeekRevision++;
   state.speedResetPending = true;
   state.speedTracks = [];
-  setUiText($('selfSpeed'), '—');
-  setUiText($('speedConfidence'), '等待新影格');
+  clearSpeedDisplay();
 });
 
 async function requestSpeed(){
@@ -293,11 +307,9 @@ async function requestSpeed(){
       state.speedTracks = (data.debug?.tracks || []).map(
         track => ({...track, old: toCanvas(track.old), new: toCanvas(track.new)})
       );
-      updateSpeedMetrics(data);
+      updateSpeedMetrics(data,capturedAt);
     } catch (_) {
       if (session === state.speedSession && revision === speedSeekRevision) {
-        setUiText($('selfSpeed'), '—');
-        setUiText($('speedConfidence'), '—');
         state.speedTracks = [];
       }
     } finally {
@@ -306,56 +318,33 @@ async function requestSpeed(){
   }, 'image/jpeg', .90);
 }
 function updateLaneMetrics(lane){const departed=lane.status==='departure';setUiText($('laneState'), departed?'車道偏離':lane.status==='safe'?'車道內':'車道不明');$('laneState').className=departed?'red':lane.status==='safe'?'safe':'unknown';setUiText($('laneOffset'), lane.offset===null||lane.offset===undefined?'—':`${lane.offset>0?'+':''}${lane.offset} (${lane.backend})`)}
-// The displayed km/h is deliberately smoothed for a less jumpy UI. Retain
-// the unsmoothed sample in the diagnostic line so calibration scale errors
-// can be distinguished from ordinary EMA response lag.
-function updateSpeedMetrics(speed) {
-  const d = speed.debug || {};
-  if (speed.pending) {
-    setUiText($('speedConfidence'), '累積中 ' + speed.dt_s.toFixed(2) + ' 秒 · 追蹤 ' + d.lk_tracked + '/' + d.candidates + ' 點');
-    return;
-  }
-  const usesPatches = ['patches', 'corroborated_patches', 'large_patches'].includes(d.reference);
-  const baselines = d.patch_baselines_s?.length ? d.patch_baselines_s : [speed.dt_s];
-  const flowSteps = usesPatches ? '比對基線 ' + baselines.map(t => t.toFixed(2)).join(' / ') + ' 秒'
-    : d.flow_steps ? 'LK ' + d.flow_steps + ' 步 · ' + speed.dt_s.toFixed(2) + ' 秒' : '';
-  const stats = Number.isFinite(d.candidates)
-    ? '候選 ' + d.candidates + ' · LK ' + d.lk_tracked + ' · 道路 ' + d.road_points + ' · RANSAC ' + d.ransac_inliers
-    : '';
-  const unstable = d.rejected_projection ? '極敏感投影排除 ' + d.rejected_projection + ' 點' : '';
-  const regions = d.reference === 'road' && Number.isFinite(d.agreeing_regions)
-    ? '分區共識 ' + d.agreeing_regions + '/' + d.region_count
-    : '';
-  if (!speed.valid) {
-    setUiText($('selfSpeed'), '暫不輸出');
-    setUiText($('speedConfidence'), [speed.reason || '—', flowSteps, stats, regions, unstable].filter(Boolean).join(' · '));
-    return;
-  }
+let lastSpeedAt = null;
+function clearSpeedDisplay() {
+  lastSpeedAt = null;
+  setUiText($('selfSpeed'), '暫不輸出');
+  setUiText($('speedConfidence'), '—');
+}
+function updateSpeedMetrics(speed, capturedAt) {
+  if (!speed.valid || !Number.isFinite(speed.speed_kmh) || time() - capturedAt > SPEED_HOLD_SECONDS) return;
+  lastSpeedAt = capturedAt;
   setUiText($('selfSpeed'), speed.speed_kmh.toFixed(1) + ' km/h');
-  const raw = Number.isFinite(speed.raw_speed_kmh) ? '單幀 ' + speed.raw_speed_kmh.toFixed(1) : '';
-  const consensus = Number.isFinite(speed.consensus_speed_kmh) ? '共識 ' + speed.consensus_speed_kmh.toFixed(1) : '';
-  const scale = speed.scale_check?.valid ? '尺度 ×' + speed.scale_check.scale_ratio.toFixed(2) : '';
-  const source = d.reference === 'large_patches' ? '大範圍路面比對' : usesPatches ? '俯視路面備援' : '';
-  setUiText($('speedConfidence'), [
-    Math.round(speed.confidence * 100) + '%',
-    speed.features + (usesPatches ? ' 塊' : ' 點'), raw, consensus, scale,
-    source, flowSteps, stats, regions, unstable,
-  ].filter(Boolean).join(' · '));
+  setUiText($('speedConfidence'), Number.isFinite(speed.confidence) ? Math.round(speed.confidence * 100) + '%' : '—');
 }
-function laneAlert(){const now=Date.now();if(state.lastWarn==='lane'&&now-state.lastWarnAt<6000)return;state.lastWarn='lane';state.lastWarnAt=now;const b=$('alertBanner');b.className='danger';setUiText(b, '車道偏離警示');event('車道偏離警示');beep()}
-function signalColor(){
-  if(!overlayFresh()||!state.selectedTraffic)return null;
-  const b=state.selectedTraffic;work.width=Math.max(1,Math.round(b.w));work.height=Math.max(1,Math.round(b.h));wctx.drawImage(source(),b.x,b.y,b.w,b.h,0,0,work.width,work.height);
-  const d=wctx.getImageData(0,0,work.width,work.height).data;let red=0,green=0,bright=0;
-  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],bl=d[i+2],max=Math.max(r,g,bl),min=Math.min(r,g,bl);if(max>125&&max-min>45){bright++;if(r>g*1.28&&r>bl*1.28)red++;if(g>r*1.15&&g>bl*1.1)green++}}
-  return {red:bright?red/bright:0,green:bright?green/bright:0};
-}
+function laneAlert(){const now=Date.now();if(state.lastWarn==='lane'&&now-state.lastWarnAt<6000)return;state.lastWarn='lane';state.lastWarnAt=now;const b=$('alertBanner');b.className='danger';setUiText(b, '車道偏離警示');event('車道偏離警示')}
 function motion(){const s=source(),y=Math.round(canvas.height*.58),h=Math.max(2,Math.round(canvas.height*.3));work.width=80;work.height=40;wctx.drawImage(s,canvas.width*.25,y,canvas.width*.5,h,0,0,80,40);const p=wctx.getImageData(0,0,80,40).data;let avg=0;for(let i=0;i<p.length;i+=4)avg+=(p[i]+p[i+1]+p[i+2])/3;avg/=1600;state.motionHistory.push(avg);if(state.motionHistory.length>8)state.motionHistory.shift();return state.motionHistory.length>1?Math.abs(avg-state.motionHistory[0])/35:0}
 const RED_WARNING_THRESHOLD=.20;
-function analyse(){const begun=performance.now();requestDetection();requestLane();const color=signalColor();if(!color)return metrics(null,performance.now()-begun);state.redHistory.push(color.red);if(state.redHistory.length>6)state.redHistory.shift();const red=state.redHistory.reduce((a,b)=>a+b,0)/state.redHistory.length,m=motion(),redLight=red>RED_WARNING_THRESHOLD&&red>color.green*1.15,risk=redLight?(m>.26?'danger':m>.09?'warning':'notice'):'safe';metrics({red,m,risk,redLight},performance.now()-begun)}
+function analyse(){
+  const begun=performance.now();
+  requestDetection();requestLane();
+  const color=overlayFresh()&&!state.selectedTraffic?.predicted?state.selectedTraffic?.color:null;
+  if(!color||color.state==='unknown')return metrics(null,performance.now()-begun);
+  const red=state.redHistory.length?state.redHistory.reduce((a,b)=>a+b,0)/state.redHistory.length:0;
+  const m=motion(),redLight=color.state==='red'&&red>RED_WARNING_THRESHOLD;
+  const risk=redLight?(m>.26?'danger':m>.09?'warning':'notice'):'safe';
+  metrics({red,m,risk,redLight},performance.now()-begun);
+}
 function metrics(r,ms){const now=performance.now();state.fpsSamples.push(now);state.fpsSamples=state.fpsSamples.filter(t=>now-t<1000);setUiText($('fps'), state.fpsSamples.length);setUiText($('latency'), `${Math.max(ms,state.inference).toFixed(1)} ms`);if(!r){setUiText($('lightState'), state.detectorBusy?'偵測中':'未偵測到');$('lightState').className='unknown';setUiText($('redConfidence'), '—');setUiText($('approach'), '—');setUiText($('riskState'), '待分析');setAlert('safe','');return}setUiText($('redConfidence'), `${Math.round(r.red*100)}%`);setUiText($('lightState'), r.redLight?'紅燈':'非紅燈');$('lightState').className=r.redLight?'red':'green';setUiText($('approach'), `${Math.min(100,Math.round(r.m*100))}%`);const text={safe:'安全',notice:'注意紅燈',warning:'請減速',danger:'即將闖紅燈'}[r.risk];setUiText($('riskState'), text);$('riskState').className=r.risk==='danger'?'red':r.risk==='warning'||r.risk==='notice'?'yellow':'safe';setAlert(r.risk,text)}
-function setAlert(risk,text){const b=$('alertBanner');b.className='';if(risk==='warning'||risk==='danger'){b.classList.add(risk==='danger'?'danger':'warning');setUiText(b, text);const now=Date.now();if(state.lastWarn!==risk||now-state.lastWarnAt>6000){event(text);state.lastWarn=risk;state.lastWarnAt=now;if(risk==='danger')beep()}}}
-function beep(){try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.setValueAtTime(.08,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.2);o.start();o.stop(a.currentTime+.2)}catch(_){}}
+function setAlert(risk,text){const b=$('alertBanner');b.className='';if(risk==='warning'||risk==='danger'){b.classList.add(risk==='danger'?'danger':'warning');setUiText(b, text);const now=Date.now();if(state.lastWarn!==risk||now-state.lastWarnAt>6000){event(text);state.lastWarn=risk;state.lastWarnAt=now}}}
 function event(t){const l=$('events');if(l.querySelector('.muted'))l.innerHTML='';const i=document.createElement('li');setUiText(i, t, `${fmt(time())}　`);l.prepend(i)}
 function time(){return video.currentTime}
 function timeline(){
@@ -374,6 +363,7 @@ function loop(){
   const now=performance.now();
   if(now-state.renderAt>=RENDER_INTERVAL_MS){
     state.renderAt=now;draw();analyse();timeline();updateStopDistance();
+    if(lastSpeedAt!==null&&time()-lastSpeedAt>SPEED_HOLD_SECONDS)clearSpeedDisplay();
   }
   renderFrame=requestAnimationFrame(loop);
 }
@@ -396,8 +386,7 @@ function resetVideoAnalysis(){
   finishCalibrationGesture();
   setUiText($('laneState'), '尚未偵測');$('laneState').className='unknown';setUiText($('laneOffset'), '—');
   clearRangeMetrics();metrics(null,0);
-  setUiText($('selfSpeed'), '等待影片播放');
-  setUiText($('speedConfidence'), '需要至少 6 個道路校正點');
+  clearSpeedDisplay();
 }
 
 async function loadSelectedVideo(selection, at=0, autoplay=false){

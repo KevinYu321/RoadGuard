@@ -14,6 +14,7 @@ from ultralytics import YOLO
 from lane_detector import LaneDetector
 from geometry import measure as measure_geometry, scale_check
 from stop_line import measure_stop_line
+from signal_color import measure_signal_color
 from vision_speed import VisualSpeedEstimator
 
 ROOT = Path(__file__).resolve().parent
@@ -31,7 +32,7 @@ speed_estimators: dict[str, VisualSpeedEstimator] = {}
 speed_estimators_lock = threading.Lock()
 TRAFFIC_CONF = 0.12
 TRAFFIC_IOU = 0.45
-BUILD_ID = "traffic-pipeline-2026-12-14"
+BUILD_ID = "traffic-pipeline-2026-12-15-driver"
 selected_video: Path | None = None
 
 
@@ -183,11 +184,12 @@ def detect_scene(image: np.ndarray) -> tuple[list[dict[str, float]], list[dict[s
     lights, strategy = detect_small_traffic_lights(image, lights)
     return lights, vehicles, strategy
 
-@app.get("/")
-def index():
+@app.get("/debug/")
+def debug_mode():
     return send_from_directory(ROOT, "index.html")
 
 
+@app.get("/")
 @app.get("/user/")
 def user_mode():
     """The simplified driver-facing UI, styled from my-electron-app."""
@@ -257,7 +259,8 @@ def detect():
         boxes, vehicles, strategy = detect_scene(image)
     except Exception as exc:
         return jsonify({"error": f"Model unavailable: {exc}"}), 503
-    result = {"detections": boxes, "vehicles": vehicles, "strategy": strategy,
+    detections = [{**box, "color": measure_signal_color(image, box)} for box in boxes]
+    result = {"detections": detections, "vehicles": vehicles, "strategy": strategy,
               "frame_width": int(image.shape[1]), "frame_height": int(image.shape[0]),
               "warmed": model_warmed, "build": BUILD_ID,
               "inference_ms": round((time.perf_counter()-started)*1000, 1)}

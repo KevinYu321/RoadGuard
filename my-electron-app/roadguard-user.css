@@ -2,27 +2,22 @@
 .mode-link:hover, .video-tools button:hover { background: #565656; }
 .mode-link:focus-visible, .video-tools button:focus-visible { outline: 2px solid #a7d8ff; outline-offset: 3px; }
 .video-wrap video { position: absolute; inset: 0; width: 100%; height: 100%; }
-.video-tools > span:empty, .speed-panel small:empty { display: none; }
+.video-tools > span:empty { display: none; }
 .speed-panel { display: grid; gap: 4px; padding: 11px 13px; border: 1px solid #545454; border-radius: 8px; }
-.speed-panel > span, .speed-panel small, .banner small { color: #c2c2c2; font-size: 13px; }
-.banner small:empty { display: none; }
+.speed-panel > span { color: #c2c2c2; font-size: 13px; }
 .speed-panel strong { font-size: 24px; font-variant-numeric: tabular-nums; }
-.banner { padding: 12px 14px; font-size: 18px; text-align: center; }
+.alert-panel { overflow-y: auto; }
+.alert-cards { display: grid; grid-auto-rows: 1fr; gap: 12px; flex-shrink: 0; }
+.banner { min-height: 142px; padding: 12px 14px; font-size: 16px; text-align: center; }
+.banner h3 { margin: 0; color: #dbe7f4; font-size: 13px; font-weight: 600; }
 .banner img { width: 56px; height: 56px; }
-.alert-list { min-height: 3rem; }
-.lane-banner { display: grid; gap: 5px; border: 1px solid #617086; border-left: 6px solid #617086; border-radius: 8px; padding: 12px; background: #252f3b; color: #dbe7f4; }
-.lane-banner .lane-title { font-size: 12px; color: #9fb2c9; }
-.lane-banner.checking { border-left-color: #e6aa35; }
-.lane-banner.safe { border-left-color: #36b77d; }
-.lane-banner.danger { border-color: #ff555f; border-left-color: #ff555f; background: #501c28; color: #fff; animation: lane-pulse 1s infinite; }
-@keyframes lane-pulse { 50% { filter: brightness(1.25); } }
+.banner.checking { background: #252f3b; border: 2px solid #617086; }
+.banner.danger { animation: none; }
+.alert-message { display: grid; align-content: center; gap: 3px; flex: 1; }
+#signalState { font-size: 13px; }
 @media (max-width: 759px) {
   main { grid-template-columns: 1fr; height: auto; }
   .video-wrap { flex: none; aspect-ratio: 16 / 9; }
-  .alert-list { max-height: 12rem; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .banner.danger, .lane-banner.danger { animation: none; }
 }
 .header-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 #interfaceLanguage {

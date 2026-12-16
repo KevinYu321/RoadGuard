@@ -7,15 +7,18 @@ const canvas = $('overlay');
 const context = canvas.getContext('2d');
 const channel = new BroadcastChannel('roadguard-video-sync-v1');
 const warnings = RoadGuardWarnings.createRoadWarnings();
+const alertAudio = createDriverAlertAudio();
+const showSignalAlert = createDriverAlert(level => alertAudio.play(level === 'danger' ? 'red' : 'yellow'));
+const showLaneAlert = createDriverAlert(() => alertAudio.play('lane'));
+const showFollowingAlert = createDriverAlert(() => alertAudio.play('following'));
 const LANE_CONFIRM_SECONDS = 0.5;
 const LANE_MAX_GAP_SECONDS = 0.4;
 const SPEED_HOLD_SECONDS = 2;
 const requestState = {
-  traffic: { interval: 150, age: 0.5, quality: 0.76, canvas: document.createElement('canvas') },
+  traffic: { interval: 150, age: 0.5, quality: 0.90, canvas: document.createElement('canvas') },
   lane: { interval: 120, age: LANE_MAX_GAP_SECONDS, quality: 0.70, canvas: document.createElement('canvas') },
   speed: { interval: 90, age: 0.6, quality: 0.90, canvas: document.createElement('canvas') },
 };
-const displayedWarnings = { red: false, following: false, lane: false };
 const speedSession = `user-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 let calibration = readCalibration();
 let signal, geometry, stopLine, speed, lane, vehicles, overlay;
@@ -29,35 +32,25 @@ function readCalibration() {
   catch (_) { return {}; }
 }
 
-function logWarning(text) {
-  const li = document.createElement('li');
-  li.className = 'danger';
-  const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
-  RoadGuardLanguage.setText(li, text, `[${time}] `);
-  $('alertList').prepend(li);
-  while ($('alertList').children.length > 50) $('alertList').lastChild.remove();
-}
+const SIGNAL_TEXT = {
+  red: '紅燈',
+  green: '非紅燈',
+  amber: '非紅燈',
+  unknown: '—',
+};
 
-function setWarning(key, active, text) {
-  if (active && !displayedWarnings[key]) logWarning(text);
-  displayedWarnings[key] = active;
-}
-
-function renderWarnings(red = false, following = false, stopDistanceM = null) {
-  const sourceName = activeSource ? RoadGuardVideo.identifier(activeSource) : null;
+function renderWarnings({ red = false, following = false, approach = false, signalState = 'unknown' } = {}) {
   const calibrated = (calibration.ground_correspondences?.length ?? 0) >= 6;
-  setWarning('red', red, '即將闖紅燈，請減速並在停止線前停車');
-  $('alertBanner').className = `banner ${red ? 'danger' : 'safe'}`;
-  const icon = red ? 'icons/red-light.svg' : 'icons/safe.svg';
-  if ($('alertIcon').getAttribute('src') !== icon) $('alertIcon').src = icon;
-  setText('alertText', red ? '即將闖紅燈，請減速並在停止線前停車' : '目前無紅燈警示');
-  setText('redHint', stopDistanceM !== null ? `停止線距離 ${stopDistanceM.toFixed(1)} m` :
-    sourceName && !calibrated ? '請在 Debug mode 完成道路校正' :
-      signal?.red && !player.paused ? '未偵測到停止線' : '');
-  setWarning('following', following, '跟車太近，請拉開與前車的距離');
-  $('followingBanner').className = `lane-banner ${following ? 'danger' : 'safe'}`;
-  setText('followingText', following ? '未保持安全距離，請拉開與前車的距離' :
-    sourceName && !calibrated ? '需先完成道路校正' : '目前無跟車警示');
+  const signalLevel = showSignalAlert(red ? 'danger' : approach ? 'warn' : null);
+  const redMessage = signalLevel === 'danger' ? '即將闖紅燈，請減速並在停止線前停車'
+    : signalLevel === 'warn' ? '前方紅燈，請提早減速' : '目前無紅燈警示';
+  $('alertBanner').className = `banner ${signalLevel ?? 'safe'}`;
+  setText('signalState', SIGNAL_TEXT[signalState]);
+  setText('alertText', redMessage);
+  const followingLevel = showFollowingAlert(following ? 'danger' : null);
+  $('followingBanner').className = `banner ${followingLevel ?? 'safe'}`;
+  setText('followingText', followingLevel ? '未保持安全距離，請拉開與前車的距離' :
+    activeSource && !calibrated ? '需先完成道路校正' : '目前無跟車警示');
 }
 
 function renderLane() {
@@ -65,10 +58,10 @@ function renderLane() {
   const status = laneFresh ? lane.status : null;
   const departure = status === 'departure' && laneDepartureSince !== null &&
     lane.time - laneDepartureSince >= LANE_CONFIRM_SECONDS - 1e-6;
-  const offset = laneFresh && Number.isFinite(lane.offset) ? `（偏移 ${lane.offset > 0 ? '+' : ''}${lane.offset}）` : '';
-  setWarning('lane', departure, '車道偏移警示');
-  $('laneBanner').className = `lane-banner ${departure ? 'danger' : status === 'safe' ? 'safe' : 'checking'}`;
-  setText('laneText', departure ? `車道偏移，請修正方向${offset}` :
+  const laneLevel = showLaneAlert(departure ? 'danger' : null);
+  const offset = departure && Number.isFinite(lane.offset) ? `（偏移 ${lane.offset > 0 ? '+' : ''}${lane.offset}）` : '';
+  $('laneBanner').className = `banner ${laneLevel ?? (status === 'safe' ? 'safe' : 'checking')}`;
+  setText('laneText', laneLevel ? `車道偏移，請修正方向${offset}` :
     status === 'safe' ? `車道內${offset}` : status === 'departure' ? '正在確認車道狀態' : '等待車道分析');
   if (!laneFresh) laneDepartureSince = null;
 }
@@ -77,8 +70,6 @@ function renderSpeed() {
   const age = speed ? player.currentTime - speed.time : Infinity;
   const available = age >= -0.05 && age <= SPEED_HOLD_SECONDS;
   setText('speedValue', available ? `${speed.kmh.toFixed(1)} km/h` : '暫不輸出');
-  setText('speedHint', (calibration.ground_correspondences?.length ?? 0) < 6
-    ? '請在 Debug mode 完成道路校正' : available && age > 0.6 ? '上一筆有效估速' : '');
 }
 
 function refreshWarnings() {
@@ -88,15 +79,14 @@ function refreshWarnings() {
     renderWarnings();
     return;
   }
-  const { red, following, stopDistanceM } = warnings.update({
+  renderWarnings(warnings.update({
     time: player.currentTime,
     sourceName: RoadGuardVideo.identifier(activeSource),
     signal,
     speed,
     geometry,
     stopLine,
-  });
-  renderWarnings(red, following, stopDistanceM);
+  }));
 }
 
 function draw() {
@@ -106,7 +96,9 @@ function draw() {
     canvas.height = height;
   }
   context.clearRect(0, 0, width, height);
-  if (!overlay || player.paused || player.currentTime - overlay.time > requestState.traffic.age ||
+  // The live player advances while inference runs. Do not paint an old box
+  // onto a different frame even when its colour reading is still usable.
+  if (!overlay || player.paused || Math.abs(player.currentTime - overlay.time) > .04 ||
       !width || !height || !player.videoWidth || !player.videoHeight) return;
   const scale = Math.min(width / player.videoWidth, height / player.videoHeight);
   const padX = (width - scale * player.videoWidth) / 2;
@@ -162,24 +154,6 @@ function pickEgoSignal(boxes) {
   }, null)?.box;
 }
 
-function isRed(frame, box, sx, sy) {
-  if (!box) return false;
-  const left = Math.max(0, Math.floor(box.x / sx)), top = Math.max(0, Math.floor(box.y / sy));
-  const width = Math.min(frame.width - left, Math.ceil(box.w / sx));
-  const height = Math.min(frame.height - top, Math.ceil(box.h / sy));
-  if (width < 1 || height < 1) return false;
-  const { data } = frame.getContext('2d').getImageData(left, top, width, height);
-  let red = 0, green = 0, bright = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-    if (Math.max(r, g, b) <= 125 || Math.max(r, g, b) - Math.min(r, g, b) <= 45) continue;
-    bright++;
-    if (r > g * 1.28 && r > b * 1.28) red++;
-    if (g > r * 1.15 && g > b * 1.1) green++;
-  }
-  return red >= 2 && red > bright * .20 && red > green * 1.15;
-}
-
 async function requestJson(url, options) {
   const response = await fetch(url, options);
   const result = await response.json();
@@ -216,13 +190,19 @@ async function requestFrame(name, endpoint, prepare, onResult, onError) {
   }
 }
 
-async function updateTraffic(data, { frame, time, sx, sy, fresh }) {
-  sx = player.videoWidth / (data.frame_width || frame.width);
-  sy = player.videoHeight / (data.frame_height || frame.height);
+async function updateTraffic(data, { frame, time, fresh }) {
+  const sx = player.videoWidth / (data.frame_width || frame.width);
+  const sy = player.videoHeight / (data.frame_height || frame.height);
   const boxes = scaleBoxes(data.detections, sx, sy);
   const ego = pickEgoSignal(boxes);
   vehicles = { boxes: scaleBoxes(data.vehicles, sx, sy), time };
-  signal = { red: isRed(frame, ego, sx, sy), time };
+  signal = { color: ego?.color?.state ?? 'unknown', time };
+  if (ego) signal.box = {
+    x: (ego.x + ego.w / 2) / player.videoWidth,
+    y: (ego.y + ego.h / 2) / player.videoHeight,
+    width: ego.w / player.videoWidth,
+    height: ego.h / player.videoHeight,
+  };
   stopLine = data.stop_line?.valid
     ? { distanceM: data.stop_line.distance_m, confidence: data.stop_line.confidence, time } : null;
   overlay = { boxes: ego ? [ego] : [], time };
@@ -307,7 +287,9 @@ function analyse() {
     (_, time) => onLaneResult({}, { time }));
   if ((calibration.ground_correspondences?.length ?? 0) >= 6) {
     requestFrame('speed', '/speed-estimate', prepareSpeed, (result, { time }) => {
-      if (result.valid && Number.isFinite(result.speed_kmh) && result.speed_kmh >= 0) speed = { kmh: result.speed_kmh, time };
+      if (result.valid && Number.isFinite(result.speed_kmh) && result.speed_kmh >= 0) {
+        speed = { kmh: result.speed_kmh, rawKmh: result.raw_speed_kmh, time };
+      }
       refreshWarnings();
     }, () => { speedResetPending = true; });
   }
@@ -374,6 +356,10 @@ $('chooseVideo').addEventListener('click', async () => {
   } catch (error) { RoadGuardLanguage.setText($('status'), `無法選擇影片：${error.message}`); }
 });
 $('switchMode').addEventListener('click', savePlayback);
+document.addEventListener('pointerdown', alertAudio.unlock, { capture: true });
+document.addEventListener('keydown', alertAudio.unlock, { capture: true });
+document.addEventListener('click', alertAudio.unlock, { capture: true });
+window.addEventListener('pageshow', alertAudio.unlock);
 player.addEventListener('ratechange', () => { if (player.playbackRate !== 1) player.playbackRate = 1; });
 player.addEventListener('play', () => syncPlayback('state'));
 player.addEventListener('pause', () => {

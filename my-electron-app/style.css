@@ -99,26 +99,3 @@ main {
 .banner.danger { background: #5a1414; border: 2px solid #e53935; animation: blink 1s infinite; }
 
 @keyframes blink { 50% { opacity: 0.6; } }
-
-.alert-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  flex: 1;
-  overflow-y: auto;
-}
-
-.alert-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
-  border-left: 4px solid #888;
-  background: #353535;
-  font-size: 14px;
-}
-.alert-list li img { width: 24px; height: 24px; }
-.alert-list li.danger { border-color: #e53935; }
-.alert-list li.warn   { border-color: #f9a825; }
-.alert-list li.info   { border-color: #42a5f5; }

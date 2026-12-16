@@ -10,6 +10,7 @@
   <script src="/i18n.js" defer></script>
   <script src="/video-source.js" defer></script>
   <script src="/warning-rules.js" defer></script>
+  <script src="driver-alerts.js" defer></script>
   <script src="roadguard-user.js" defer></script>
   <style>
     [hidden] { display: none !important; }
@@ -34,7 +35,7 @@
       <div class="video-tools">
         <button id="chooseVideo" type="button" data-i18n>選擇影片</button>
         <input id="videoInput" type="file" accept="video/*" hidden>
-        <a id="switchMode" class="mode-link" href="/" data-i18n>切換至 Debug mode</a>
+        <a id="switchMode" class="mode-link" href="/debug/" data-i18n>切換至 Debug mode</a>
       </div>
       <div class="video-wrap">
         <video id="player" controls controlslist="noplaybackrate" preload="metadata" playsinline></video>
@@ -48,23 +49,28 @@
     <div class="speed-panel">
       <span data-i18n>預估車速</span>
       <strong id="speedValue" data-i18n>暫不輸出</strong>
-      <small id="speedHint"></small>
     </div>
     <h2 data-i18n>警告區域</h2>
-    <div id="alertBanner" class="banner safe" role="status">
-      <img id="alertIcon" src="icons/safe.svg" alt="">
-      <span id="alertText" data-i18n>等待偵測資料</span>
-      <small id="redHint"></small>
+    <div class="alert-cards">
+      <section id="alertBanner" class="banner safe" aria-labelledby="signalTitle">
+        <h3 id="signalTitle" data-i18n>號誌狀態</h3>
+        <img src="icons/red-light.svg" alt="">
+        <div class="alert-message" role="status">
+          <strong id="signalState" data-i18n>—</strong>
+          <span id="alertText" data-i18n>等待偵測資料</span>
+        </div>
+      </section>
+      <section id="laneBanner" class="banner checking" aria-labelledby="laneTitle">
+        <h3 id="laneTitle" data-i18n>車道狀態</h3>
+        <img src="icons/lane.svg" alt="">
+        <span id="laneText" class="alert-message" role="status" data-i18n>等待車道分析</span>
+      </section>
+      <section id="followingBanner" class="banner safe" aria-labelledby="followingTitle">
+        <h3 id="followingTitle" data-i18n>跟車距離</h3>
+        <img src="icons/following.svg" alt="">
+        <span id="followingText" class="alert-message" role="status" data-i18n>等待距離分析</span>
+      </section>
     </div>
-    <div id="laneBanner" class="lane-banner checking" role="status">
-      <span class="lane-title" data-i18n>車道狀態</span>
-      <span id="laneText" data-i18n>等待車道分析</span>
-    </div>
-    <div id="followingBanner" class="lane-banner safe" role="status">
-      <span class="lane-title" data-i18n>跟車距離</span>
-      <span id="followingText" data-i18n>等待距離分析</span>
-    </div>
-    <ul id="alertList" class="alert-list"></ul>
   </aside>
   </main>
 </body>
